@@ -2,13 +2,27 @@
         shell: bash
         run: |
           set -e
-          zip_file=$(find . -type f -iname '*.zip' | head -n 1)
+          zip_file=$(find . -maxdepth 3 -not -path '*/.*' -type f -iname '*.zip' | head -n 1)
           if [ -z "$zip_file" ]; then
             echo "ERROR: No ZIP file found in the repository."
-            find . -maxdepth 3 -type f -print
+            find . -maxdepth 3 -not -path '*/.*' -type f -print
             exit 1
           fi
           echo "Using ZIP: $zip_file"
-          unzip -o "$zip_file" -d .
+          unzip -o "$zip_file" -d unpacked_tmp
           rm -f "$zip_file"
+
+          # Agar zip ke andar ek single subfolder mein project hai to usko root mein laao
+          sub_dir=$(find unpacked_tmp -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          top_files=$(find unpacked_tmp -mindepth 1 -maxdepth 1 -not -type d | wc -l)
+          if [ -n "$sub_dir" ] && [ "$top_files" -eq 0 ]; then
+            shopt -s dotglob
+            mv "$sub_dir"/* .
+            shopt -u dotglob
+          else
+            shopt -s dotglob
+            mv unpacked_tmp/* .
+            shopt -u dotglob
+          fi
+          rm -rf unpacked_tmp
           
