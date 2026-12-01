@@ -1,3 +1,18 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "**" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Find and unpack project ZIP
         shell: bash
         run: |
@@ -12,17 +27,44 @@
           unzip -o "$zip_file" -d unpacked_tmp
           rm -f "$zip_file"
 
-          # Agar zip ke andar ek single subfolder mein project hai to usko root mein laao
           sub_dir=$(find unpacked_tmp -mindepth 1 -maxdepth 1 -type d | head -n 1)
           top_files=$(find unpacked_tmp -mindepth 1 -maxdepth 1 -not -type d | wc -l)
+          shopt -s dotglob
           if [ -n "$sub_dir" ] && [ "$top_files" -eq 0 ]; then
-            shopt -s dotglob
             mv "$sub_dir"/* .
-            shopt -u dotglob
           else
-            shopt -s dotglob
             mv unpacked_tmp/* .
-            shopt -u dotglob
           fi
+          shopt -u dotglob
           rm -rf unpacked_tmp
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+          else
+            gradle wrapper --gradle-version 8.7
+            chmod +x gradlew
+          fi
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/*.apk
           
