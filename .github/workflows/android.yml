@@ -21,14 +21,14 @@ jobs:
         run: |
           set -e
           ls -lh
-          test -f Lize-simpele-v4.zip
-          unzip -t Lize-simpele-v4.zip
+          test -f Lize-simpele-v6-ready.zip
+          unzip -t Lize-simpele-v6-ready.zip
 
       - name: Unpack Android project
         run: |
           set -e
-          unzip -o Lize-simpele-v4.zip -d .
-          rm -f Lize-simpele-v4.zip
+          unzip -o Lize-simpele-v6-ready.zip -d .
+          rm -f Lize-simpele-v6-ready.zip
           ls -la
 
       - name: Set up Java 17
