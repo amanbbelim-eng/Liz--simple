@@ -1,10 +1,9 @@
-name: Liz Android CI
+name: Build LIZ.007 From ZIP
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
+  push:
+    branches: [ main, master ]
 
 permissions:
   contents: read
@@ -17,19 +16,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check ZIP file
+      - name: Validate ZIP
         run: |
           set -e
-          ls -lh
-          test -f Lize-simpele-v6-ready.zip
-          unzip -t Lize-simpele-v6-ready.zip
+          test -f Liz007-Avatar-Update-v2.zip
+          unzip -t Liz007-Avatar-Update-v2.zip
 
-      - name: Unpack Android project
+      - name: Extract Liz 007 project
         run: |
           set -e
-          unzip -o Lize-simpele-v6-ready.zip -d .
-          rm -f Lize-simpele-v6-ready.zip
-          ls -la
+          rm -rf liz007-project
+          mkdir liz007-project
+          unzip -q Liz007-Avatar-Update-v2.zip -d liz007-project
+
+          test -f liz007-project/settings.gradle
+          test -f liz007-project/app/build.gradle
+          test -f liz007-project/app/src/main/assets/index.html
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -47,13 +49,14 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Build debug APK
+      - name: Build Liz 007 debug APK
+        working-directory: liz007-project
         run: |
           gradle --no-daemon --stacktrace :app:assembleDebug
 
-      - name: Upload APK
+      - name: Upload Liz 007 APK
         uses: actions/upload-artifact@v4
         with:
-          name: liz-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: liz007-avatar-update-v2-debug
+          path: liz007-project/app/build/outputs/apk/debug/*.apk
           
