@@ -1,4 +1,4 @@
-name: Build LIZ.007 From Existing ZIP
+name: Build LIZ.007 APK Fixed
 
 on:
   workflow_dispatch:
@@ -19,26 +19,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find Liz 007 ZIP
+      - name: Check Liz 007 ZIP
         shell: bash
         run: |
           set -e
 
-          echo "Repository root files:"
-          ls -lah
+          echo "Repository ZIP files:"
+          find . -maxdepth 1 -type f -name "*.zip" -printf "%f\n" | sort
 
-          if [ ! -f "Liz007-Avatar-Update-v2.zip" ]; then
-            echo "ERROR: Liz007-Avatar-Update-v2.zip nahi mili."
-            echo "Available ZIP files:"
-            find . -maxdepth 1 -type f -name "*.zip" -printf "%f\n" | sort
-            exit 1
-          fi
+          test -f "Liz007-Avatar-Update-v2.zip"
 
-          echo "Liz 007 ZIP mil gayi:"
-          ls -lh Liz007-Avatar-Update-v2.zip
+          echo "Liz 007 ZIP found:"
+          ls -lh "Liz007-Avatar-Update-v2.zip"
 
-          echo "ZIP test:"
-          unzip -t Liz007-Avatar-Update-v2.zip
+          echo "Testing ZIP:"
+          unzip -t "Liz007-Avatar-Update-v2.zip"
 
       - name: Extract Liz 007 project
         shell: bash
@@ -48,16 +43,15 @@ jobs:
           rm -rf liz007-project
           mkdir -p liz007-project
 
-          unzip -q Liz007-Avatar-Update-v2.zip -d liz007-project
-
-          echo "Extracted project files:"
-          find liz007-project -maxdepth 4 -type f | sort
+          unzip -q "Liz007-Avatar-Update-v2.zip" -d liz007-project
 
           test -f liz007-project/settings.gradle
           test -f liz007-project/build.gradle
           test -f liz007-project/app/build.gradle
           test -f liz007-project/app/src/main/assets/index.html
           test -f liz007-project/app/src/main/java/com/liz007/app/MainActivity.kt
+
+          echo "Liz 007 project extracted successfully."
 
       - name: Fix Kotlin permission callback
         working-directory: liz007-project
@@ -83,22 +77,20 @@ jobs:
           if old in text:
               text = text.replace(old, new)
               path.write_text(text)
-              print("Old permission callback replaced.")
+              print("Permission callback fixed.")
           elif "permissions: Array<String>" in text:
               print("Permission callback already fixed.")
           else:
-              raise SystemExit("ERROR: Permission callback source code nahi mila.")
+              raise SystemExit("Permission callback source code nahi mila.")
           PY
-
-          echo "Checking corrected callback:"
-          grep -n -A7 -B2 "onRequestPermissionsResult" \
-            app/src/main/java/com/liz007/app/MainActivity.kt
 
           if grep -q "Array<out String>" \
             app/src/main/java/com/liz007/app/MainActivity.kt; then
-            echo "ERROR: Old Array<out String> signature abhi bhi maujood hai."
+            echo "ERROR: Old Kotlin signature still exists."
             exit 1
           fi
+
+          echo "Kotlin permission callback verified."
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -109,11 +101,26 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -e
+
+          yes | sdkmanager --licenses > /dev/null || true
+
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Verify Android SDK
+        shell: bash
+        run: |
+          set -e
+
+          sdkmanager --list_installed | grep -E \
+            "platform-tools|platforms;android-35|build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -132,7 +139,9 @@ jobs:
         run: |
           set -e
           find liz007-project/app/build/outputs/apk/debug \
-            -type f -name "*.apk" -ls
+            -type f \
+            -name "*.apk" \
+            -ls
 
       - name: Upload Liz 007 APK
         uses: actions/upload-artifact@v4
