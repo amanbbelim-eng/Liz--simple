@@ -1,4 +1,4 @@
-name: Build LIZ.007 From ZIP
+name: Build LIZ.007 From Existing ZIP
 
 on:
   workflow_dispatch:
@@ -19,23 +19,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check Liz 007 ZIP
+      - name: Find Liz 007 ZIP
         shell: bash
         run: |
           set -e
 
-          if [ ! -f "Liz007-Avatar-Update-v3.zip" ]; then
-            echo "ERROR: Liz007-Avatar-Update-v3.zip file repository root mein nahi mili."
-            echo "Repository root ki files:"
-            ls -la
+          echo "Repository root files:"
+          ls -lah
+
+          if [ ! -f "Liz007-Avatar-Update-v2.zip" ]; then
+            echo "ERROR: Liz007-Avatar-Update-v2.zip nahi mili."
+            echo "Available ZIP files:"
+            find . -maxdepth 1 -type f -name "*.zip" -printf "%f\n" | sort
             exit 1
           fi
 
-          echo "ZIP file found:"
-          ls -lh Liz007-Avatar-Update-v3.zip
+          echo "Liz 007 ZIP mil gayi:"
+          ls -lh Liz007-Avatar-Update-v2.zip
 
-          echo "Testing ZIP..."
-          unzip -t Liz007-Avatar-Update-v3.zip
+          echo "ZIP test:"
+          unzip -t Liz007-Avatar-Update-v2.zip
 
       - name: Extract Liz 007 project
         shell: bash
@@ -45,9 +48,10 @@ jobs:
           rm -rf liz007-project
           mkdir -p liz007-project
 
-          unzip -q Liz007-Avatar-Update-v3.zip -d liz007-project
+          unzip -q Liz007-Avatar-Update-v2.zip -d liz007-project
 
-          echo "Checking extracted project..."
+          echo "Extracted project files:"
+          find liz007-project -maxdepth 4 -type f | sort
 
           test -f liz007-project/settings.gradle
           test -f liz007-project/build.gradle
@@ -55,8 +59,46 @@ jobs:
           test -f liz007-project/app/src/main/assets/index.html
           test -f liz007-project/app/src/main/java/com/liz007/app/MainActivity.kt
 
-          echo "Extracted files:"
-          find liz007-project -maxdepth 3 -type f | sort
+      - name: Fix Kotlin permission callback
+        working-directory: liz007-project
+        shell: bash
+        run: |
+          set -e
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("app/src/main/java/com/liz007/app/MainActivity.kt")
+          text = path.read_text()
+
+          old = """    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) { super.onRequestPermissionsResult(requestCode, permissions, results); if (requestCode == 7 && results.firstOrNull() == PackageManager.PERMISSION_GRANTED) startListening() }"""
+
+          new = """    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
+              super.onRequestPermissionsResult(requestCode, permissions, results)
+              if (requestCode == 7 && results.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                  startListening()
+              }
+          }"""
+
+          if old in text:
+              text = text.replace(old, new)
+              path.write_text(text)
+              print("Old permission callback replaced.")
+          elif "permissions: Array<String>" in text:
+              print("Permission callback already fixed.")
+          else:
+              raise SystemExit("ERROR: Permission callback source code nahi mila.")
+          PY
+
+          echo "Checking corrected callback:"
+          grep -n -A7 -B2 "onRequestPermissionsResult" \
+            app/src/main/java/com/liz007/app/MainActivity.kt
+
+          if grep -q "Array<out String>" \
+            app/src/main/java/com/liz007/app/MainActivity.kt; then
+            echo "ERROR: Old Array<out String> signature abhi bhi maujood hai."
+            exit 1
+          fi
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -78,23 +120,6 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Check Kotlin permission callback
-        working-directory: liz007-project
-        shell: bash
-        run: |
-          set -e
-
-          grep -q \
-          "permissions: Array<String>" \
-          app/src/main/java/com/liz007/app/MainActivity.kt
-
-          if grep -q "Array<out String>" app/src/main/java/com/liz007/app/MainActivity.kt; then
-            echo "ERROR: Old incompatible permission callback signature found."
-            exit 1
-          fi
-
-          echo "Kotlin permission callback signature is fixed."
-
       - name: Build Liz 007 debug APK
         working-directory: liz007-project
         shell: bash
@@ -103,16 +128,16 @@ jobs:
           gradle --no-daemon --stacktrace :app:assembleDebug
 
       - name: Check generated APK
-        working-directory: liz007-project
         shell: bash
         run: |
           set -e
-          ls -lh app/build/outputs/apk/debug/*.apk
+          find liz007-project/app/build/outputs/apk/debug \
+            -type f -name "*.apk" -ls
 
       - name: Upload Liz 007 APK
         uses: actions/upload-artifact@v4
         with:
-          name: liz007-avatar-update-v3-debug
+          name: liz007-fixed-debug-apk
           path: liz007-project/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           
