@@ -3,60 +3,116 @@ name: Build LIZ.007 From ZIP
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches:
+      - main
+      - master
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Build Liz 007 APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate ZIP
+      - name: Check Liz 007 ZIP
+        shell: bash
         run: |
           set -e
-          test -f Liz007-Avatar-Update-v2.zip
-          unzip -t Liz007-Avatar-Update-v2.zip
+
+          if [ ! -f "Liz007-Avatar-Update-v3.zip" ]; then
+            echo "ERROR: Liz007-Avatar-Update-v3.zip file repository root mein nahi mili."
+            echo "Repository root ki files:"
+            ls -la
+            exit 1
+          fi
+
+          echo "ZIP file found:"
+          ls -lh Liz007-Avatar-Update-v3.zip
+
+          echo "Testing ZIP..."
+          unzip -t Liz007-Avatar-Update-v3.zip
 
       - name: Extract Liz 007 project
+        shell: bash
         run: |
           set -e
+
           rm -rf liz007-project
-          mkdir liz007-project
-          unzip -q Liz007-Avatar-Update-v2.zip -d liz007-project
+          mkdir -p liz007-project
+
+          unzip -q Liz007-Avatar-Update-v3.zip -d liz007-project
+
+          echo "Checking extracted project..."
 
           test -f liz007-project/settings.gradle
+          test -f liz007-project/build.gradle
           test -f liz007-project/app/build.gradle
           test -f liz007-project/app/src/main/assets/index.html
+          test -f liz007-project/app/src/main/java/com/liz007/app/MainActivity.kt
+
+          echo "Extracted files:"
+          find liz007-project -maxdepth 3 -type f | sort
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
+          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.11.1'
+          gradle-version: "8.11.1"
+
+      - name: Check Kotlin permission callback
+        working-directory: liz007-project
+        shell: bash
+        run: |
+          set -e
+
+          grep -q \
+          "permissions: Array<String>" \
+          app/src/main/java/com/liz007/app/MainActivity.kt
+
+          if grep -q "Array<out String>" app/src/main/java/com/liz007/app/MainActivity.kt; then
+            echo "ERROR: Old incompatible permission callback signature found."
+            exit 1
+          fi
+
+          echo "Kotlin permission callback signature is fixed."
 
       - name: Build Liz 007 debug APK
         working-directory: liz007-project
+        shell: bash
         run: |
+          set -e
           gradle --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Check generated APK
+        working-directory: liz007-project
+        shell: bash
+        run: |
+          set -e
+          ls -lh app/build/outputs/apk/debug/*.apk
 
       - name: Upload Liz 007 APK
         uses: actions/upload-artifact@v4
         with:
-          name: liz007-avatar-update-v2-debug
+          name: liz007-avatar-update-v3-debug
           path: liz007-project/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
           
